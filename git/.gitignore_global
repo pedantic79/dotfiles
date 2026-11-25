@@ -11,8 +11,8 @@ Desktop.ini
 # JetBrains IDEs (IntelliJ, WebStorm, etc.)
 .idea/
 
-# Gemini
 .agents/
+.claude/
 
 # Playwright MCP
 .playwright-mcp/
