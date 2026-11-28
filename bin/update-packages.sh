@@ -44,6 +44,35 @@ update_python() {
     fi
 }
 
+update_neovim() {
+    command -v nvim >/dev/null 2>&1 || return 0
+
+    info "Updating Neovim plugins..."
+    # Lazy's headless output is verbose and always exits 0, so run the update
+    # quietly, report only failed tasks, and exit non-zero if any failed.
+    # The trailing "+cquit 1" catches Lua errors that skip the final qall.
+    local script='
+local Config = require("lazy.core.config")
+Config.options.headless = { process = false, log = false, task = false, colors = false }
+require("lazy").update({ wait = true, show = false })
+local failed = false
+for _, plugin in pairs(Config.plugins) do
+  for _, task in ipairs(plugin._.tasks or {}) do
+    if task:has_errors() then
+      failed = true
+      io.stderr:write(("[%s] %s failed:\n%s\n"):format(plugin.name, task.name, task:output(vim.log.levels.ERROR)))
+    end
+  end
+end
+vim.cmd(failed and "cquit 1" or "qall!")
+'
+    local output
+    if ! output=$(nvim --headless "+lua $script" "+cquit 1" 2>&1); then
+        echo "$output" >&2
+        return 1
+    fi
+}
+
 update_repo() {
     local repo="$1"
 
@@ -88,6 +117,7 @@ update_repo "$HOME/.omz_custom"
 # Run language package updates
 update_rust
 update_python
+update_neovim
 
 # ZSH update checking
 if [ -n "${ZSH:-}" ] && [ -d "$ZSH" ]; then
