@@ -1,6 +1,7 @@
 [user]
 	name = Dan Nguyen
 	email = pedantic@gmail.com
+	signingkey = /Users/dnn/.ssh/id_ed25519.pub
 [color]
 	ui = auto
 [merge]
@@ -44,3 +45,5 @@
 	recurse = true
 [branch]
 	sort = -committerdate
+[gpg]
+	format = ssh
