@@ -51,10 +51,15 @@ update_neovim() {
     # Lazy's headless output is verbose and always exits 0, so run the update
     # quietly, report only failed tasks, and exit non-zero if any failed.
     # The trailing "+cquit 1" catches Lua errors that skip the final qall.
+    #
+    # nvim-treesitter's build hook starts parser updates without waiting for
+    # them, so qall would kill them mid-build. Run the update again and block
+    # on it; parsers already being built are awaited, not rebuilt.
     local script='
 local Config = require("lazy.core.config")
 Config.options.headless = { process = false, log = false, task = false, colors = false }
 require("lazy").update({ wait = true, show = false })
+
 local failed = false
 for _, plugin in pairs(Config.plugins) do
   for _, task in ipairs(plugin._.tasks or {}) do
@@ -64,6 +69,16 @@ for _, plugin in pairs(Config.plugins) do
     end
   end
 end
+
+local has_ts, ts = pcall(require, "nvim-treesitter")
+if has_ts and ts.get_installed then
+  local ok, result = ts.update():pwait(10 * 60 * 1000)
+  if not (ok and result) then
+    failed = true
+    io.stderr:write(("[nvim-treesitter] parser update failed: %s\n"):format(ok and "see :TSLog" or tostring(result)))
+  end
+end
+
 vim.cmd(failed and "cquit 1" or "qall!")
 '
     local output
