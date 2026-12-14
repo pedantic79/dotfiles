@@ -55,7 +55,13 @@ update_neovim() {
     # nvim-treesitter's build hook starts parser updates without waiting for
     # them, so qall would kill them mid-build. Run the update again and block
     # on it; parsers already being built are awaited, not rebuilt.
+    #
+    # Parser builds need the tree-sitter CLI, which LazyVim installs with
+    # Mason. Mason only adds its bin directory to PATH once it loads, which
+    # never happens in this headless run, so add it before updating.
     local script='
+vim.env.PATH = vim.fn.stdpath("data") .. "/mason/bin:" .. vim.env.PATH
+
 local Config = require("lazy.core.config")
 Config.options.headless = { process = false, log = false, task = false, colors = false }
 require("lazy").update({ wait = true, show = false })
