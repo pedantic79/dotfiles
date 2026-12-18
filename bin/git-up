@@ -139,18 +139,22 @@ fi
 
 if [ "$remote_default" = "$local_default" ]; then
 	echo "${GREEN}$source_remote/$default_branch and $default_branch are on the same commit: ${local_default}${NORMAL}"
-	exit 0
+else
+	run_step "${YELLOW}rebasing $source_remote/$default_branch to $default_branch${NORMAL}" \
+		git rebase "$source_remote/$default_branch" "$default_branch"
+
+	if [ "$original_branch" != "$default_branch" ]; then
+		run_step "${YELLOW}switching to $original_branch${NORMAL}" \
+			git checkout "$original_branch"
+	fi
 fi
 
-run_step "${YELLOW}rebasing $source_remote/$default_branch to $default_branch${NORMAL}" \
-	git rebase "$source_remote/$default_branch" "$default_branch"
-
-if [ "$original_branch" != "$default_branch" ]; then
-	run_step "${YELLOW}switching to $original_branch${NORMAL}" \
-		git checkout "$original_branch"
-fi
-
-if [ -n "$publish_remote" ]; then
+# Check this even when no rebase was needed: an earlier push may have failed, or
+# the local branch may have been updated by hand. A missing remote branch also
+# counts as needing a push.
+if [ -n "$publish_remote" ] &&
+	! git merge-base --is-ancestor "refs/heads/$default_branch" \
+		"refs/remotes/$publish_remote/$default_branch" 2>/dev/null; then
 	run_step "${YELLOW}pushing to $publish_remote/$default_branch${NORMAL}" \
 		git push "$publish_remote" "$default_branch"
 fi
