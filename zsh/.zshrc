@@ -66,6 +66,10 @@ fi
 
 source $ZSH/oh-my-zsh.sh
 
+# Keep the marker line below: "bun upgrade" appends its own completion lines to
+# this file unless it finds that text. The dnn plugin loads the completions.
+# bun completions
+
 # You may need to manually set your language environment
 # export LANG=en_US.UTF-8
 
