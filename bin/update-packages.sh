@@ -17,6 +17,58 @@ info() {
     echo "${CYAN}$1${NORMAL}"
 }
 
+# Run one update step and remember whether it failed, so that it does not stop
+# the steps after it. Calling the step with "||" or "if" would turn off "set -e"
+# inside it, so run it in a subshell that sets its own.
+#
+# Ctrl-C stops the whole run. The status check also covers sudo, which can run
+# its command in a separate terminal, where Ctrl-C never reaches this script.
+# If apt turns that into an ordinary failure, the next step starts and needs a
+# second Ctrl-C.
+failed=()
+step() {
+    local status
+
+    set +e
+    (
+        trap 'exit 130' INT
+        set -e
+        "$@"
+    )
+    status=$?
+    set -e
+
+    [ "$status" -ne 130 ] || exit 130
+    [ "$status" -eq 0 ] || failed+=("$*")
+}
+
+update_system() {
+    info "Running OS-specific package manager updates..."
+    if [ "$OS" = "Darwin" ]; then
+        if command -v brew >/dev/null 2>&1; then
+            brew update
+            brew upgrade --yes
+            brew cleanup -s --prune 0
+        fi
+    elif [ -e "/etc/debian_version" ]; then
+        sudo apt -y update
+        sudo apt -y upgrade
+    fi
+}
+
+update_appimages() {
+    local tool="$HOME/.appimage/appimageupdatetool-$ARCH.AppImage"
+    [ "$OS" = "Linux" ] && [ -x "$tool" ] || return 0
+
+    info "Updating AppImages..."
+    local i status=0
+    for i in "$HOME/.appimage/"*.[Aa]pp[Ii]mage; do
+        [ -e "$i" ] || continue
+        "$tool" "$i" || status=1
+    done
+    return "$status"
+}
+
 update_rust() {
     if command -v rustup >/dev/null 2>&1; then
         info "Updating Rust toolchains..."
@@ -25,7 +77,7 @@ update_rust() {
 
     if command -v cargo-install-update >/dev/null 2>&1; then
         info "Updating cargo packages..."
-        if command -v rustup >/dev/null 2>&1 && rustup toolchain list | grep -q '^stable'; then
+        if command -v rustup >/dev/null 2>&1 && rustup toolchain list | grep '^stable' >/dev/null; then
             cargo +stable install-update --all
         else
             cargo install-update --all
@@ -36,11 +88,12 @@ update_rust() {
 update_python() {
     if command -v uv >/dev/null 2>&1; then
         info "Updating python tools..."
-        # On Darwin/macOS, Homebrew manages upgrading uv.
+        # On Darwin/macOS, Homebrew manages upgrading uv. Elsewhere, "uv self
+        # update" fails if a package manager installed uv, so ignore that.
         if [ "${OS:-}" != "Darwin" ]; then
             uv self update || true
         fi
-        uv tool upgrade --all || true
+        uv tool upgrade --all
     fi
 }
 
@@ -54,7 +107,7 @@ update_bun() {
     [ -x "$bun" ] || return 0
 
     info "Updating bun..."
-    "$bun" upgrade || true
+    "$bun" upgrade
 }
 
 update_neovim() {
@@ -66,8 +119,11 @@ update_neovim() {
     # The trailing "+cquit 1" catches Lua errors that skip the final qall.
     #
     # nvim-treesitter's build hook starts parser updates without waiting for
-    # them, so qall would kill them mid-build. Run the update again and block
-    # on it; parsers already being built are awaited, not rebuilt.
+    # them, so qall would kill them mid-build. Updating again waits for those
+    # builds, but only for 60 seconds each and without seeing whether they
+    # failed. A second pass retries what is still out of date, so use its
+    # result. A build that fails after those 60 seconds can still be missed;
+    # the next run retries it.
     #
     # Parser builds need the tree-sitter CLI, which LazyVim installs with
     # Mason. Mason only adds its bin directory to PATH once it loads, which
@@ -91,10 +147,14 @@ end
 
 local has_ts, ts = pcall(require, "nvim-treesitter")
 if has_ts and ts.get_installed then
-  local ok, result = ts.update():pwait(10 * 60 * 1000)
+  local ok, result
+  for _ = 1, 2 do
+    ok, result = ts.update():pwait(10 * 60 * 1000)
+  end
+
   if not (ok and result) then
     failed = true
-    io.stderr:write(("[nvim-treesitter] parser update failed: %s\n"):format(ok and "see :TSLog" or tostring(result)))
+    io.stderr:write(("[nvim-treesitter] parser update failed: %s\n"):format(ok and "see the output above" or tostring(result)))
   end
 end
 
@@ -116,49 +176,37 @@ update_repo() {
     fi
 }
 
+update_omz() {
+    [ -n "${ZSH:-}" ] && [ -f "$ZSH/tools/upgrade.sh" ] || return 0
+
+    info "Updating Oh My Zsh..."
+    "$ZSH/tools/upgrade.sh"
+    printf 'LAST_EPOCH=%d\n' $(($(date +%s) / 86400)) >|"$ZSH/cache/.zsh-update"
+}
+
 # Determine OS and Architecture
 OS=$(uname -s)
 ARCH=$(uname -m)
 
-info "Running OS-specific package manager updates..."
-if [ "$OS" = "Darwin" ]; then
-    if command -v brew >/dev/null 2>&1; then
-        brew update
-        brew upgrade --yes
-        brew cleanup -s --prune 0
-    fi
-elif [ "$OS" = "Linux" ]; then
-    if [ -e "/etc/debian_version" ]; then
-        sudo apt -y update && sudo apt -y upgrade
-    fi
-
-    if [ -x "$HOME/.appimage/appimageupdatetool-$ARCH.AppImage" ]; then
-        for i in "$HOME/.appimage/"*.[Aa]pp[Ii]mage; do
-            [ -e "$i" ] || continue
-            "$HOME/.appimage/appimageupdatetool-$ARCH.AppImage" "$i"
-        done
-    fi
-else
-    echo "ERROR: Unsupported OS $OS"
+if [ "$OS" != "Darwin" ] && [ "$OS" != "Linux" ]; then
+    echo "ERROR: Unsupported OS $OS" >&2
     exit 1
 fi
 
-# Git repositories updates
-info "Updating repositories..."
-update_repo "$HOME/.dotfiles"
-update_repo "$HOME/.omz_custom"
+step update_system
+step update_appimages
 
-# Run language package updates
-update_rust
-update_python
-update_bun
-update_neovim
+step update_repo "$HOME/.dotfiles"
+step update_repo "$HOME/.omz_custom"
 
-# ZSH update checking
-if [ -n "${ZSH:-}" ] && [ -d "$ZSH" ]; then
-    info "Updating Oh My Zsh..."
-    if [ -f "$ZSH/tools/upgrade.sh" ]; then
-        "$ZSH/tools/upgrade.sh" &&
-            printf 'LAST_EPOCH=%d\n' $((EPOCHSECONDS / 86400)) >|"$ZSH/cache/.zsh-update"
-    fi
+step update_rust
+step update_python
+step update_bun
+step update_neovim
+step update_omz
+
+if [ "${#failed[@]}" -gt 0 ]; then
+    echo "Failed steps:" >&2
+    printf '  %s\n' "${failed[@]}" >&2
+    exit 1
 fi
