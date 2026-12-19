@@ -44,6 +44,19 @@ update_python() {
     fi
 }
 
+update_bun() {
+    # On Darwin/macOS, Homebrew manages upgrading bun.
+    [ "${OS:-}" = "Linux" ] || return 0
+
+    # Only self-update the official installer's copy. "bun upgrade" replaces the
+    # binary in place, which would clobber one owned by a package manager.
+    local bun="${BUN_INSTALL:-$HOME/.bun}/bin/bun"
+    [ -x "$bun" ] || return 0
+
+    info "Updating bun..."
+    "$bun" upgrade || true
+}
+
 update_neovim() {
     command -v nvim >/dev/null 2>&1 || return 0
 
@@ -138,6 +151,7 @@ update_repo "$HOME/.omz_custom"
 # Run language package updates
 update_rust
 update_python
+update_bun
 update_neovim
 
 # ZSH update checking
