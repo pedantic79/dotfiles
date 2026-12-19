@@ -3,13 +3,13 @@
 # Install or update Go on Linux, without root or an existing Go install.
 # Safe to re-run: only missing or incorrect pieces are changed.
 #
-#   ~/sdk/go<version>     toolchain (same layout as golang.org/dl)
-#   ~/sdk/go              -> go<version>
-#   ~/bin/{go,gofmt}      -> ../sdk/go/bin/{go,gofmt}
+#   ~/go/sdk/go<version>  toolchain
+#   ~/go/sdk/go           -> go<version>
+#   ~/bin/{go,gofmt}      -> ../go/sdk/go/bin/{go,gofmt}
 
 set -euo pipefail
 
-SDK_DIR="$HOME/sdk"
+SDK_DIR="$HOME/go/sdk"
 BIN_DIR="$HOME/bin"
 VERSION_RE='^go[0-9]+(\.[0-9]+)*((rc|beta)[0-9]+)?$'
 
@@ -19,8 +19,7 @@ Usage: ${0##*/} [--prune] [version]
 
 Installs the latest stable Go, or the given version (e.g. 1.24.2).
 
-  --prune     remove other versions from ~/sdk, and their golang.org/dl
-              wrappers from the Go bin directory
+  --prune     remove other versions from ~/go/sdk
   -h, --help  show this help
 USAGE
 }
@@ -83,10 +82,9 @@ install_go() {
 }
 
 prune() {
-    local keep="$1" gopath path name
+    local keep="$1" path name
 
-    gopath=$("$SDK_DIR/$keep/bin/go" env GOPATH)
-    for path in "$SDK_DIR"/go* "${gopath%%:*}"/bin/go*; do
+    for path in "$SDK_DIR"/go*; do
         name=${path##*/}
         if [ -e "$path" ] && [[ $name =~ $VERSION_RE ]] && [ "$name" != "$keep" ]; then
             rm -rf "$path"
@@ -132,8 +130,8 @@ main() {
     fi
 
     link "$version" "$SDK_DIR/go"
-    link ../sdk/go/bin/go "$BIN_DIR/go"
-    link ../sdk/go/bin/gofmt "$BIN_DIR/gofmt"
+    link ../go/sdk/go/bin/go "$BIN_DIR/go"
+    link ../go/sdk/go/bin/gofmt "$BIN_DIR/gofmt"
 
     if [ "$prune" = true ]; then
         prune "$version"
