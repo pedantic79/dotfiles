@@ -1147,6 +1147,8 @@
 			<false/>
 			<key>Shortcut</key>
 			<string></string>
+			<key>Show Rich Tab Content</key>
+			<true/>
 			<key>Silence Bell</key>
 			<false/>
 			<key>Sync Title</key>
