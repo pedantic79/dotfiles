@@ -10,7 +10,6 @@ ln -s ~/.dotfiles/zsh/.zshrc ~/.zshrc
 | Link | Target in this repo | Machines |
 | --- | --- | --- |
 | `~/.zshrc` | `zsh/.zshrc` | all |
-| `~/.zshrc.local` | `zsh/.zshrc.macos` | macOS |
 | `~/.gitconfig` | `git/.gitconfig` | all |
 | `~/.gitconfig.local` | `git/.gitconfig.local.linux` | Linux |
 | `~/.gitignore_global` | `git/.gitignore_global` | all |

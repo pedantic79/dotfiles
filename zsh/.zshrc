@@ -73,7 +73,7 @@ ZSH_CUSTOM=~/.omz_custom
 # Custom plugins may be added to $ZSH_CUSTOM/plugins/
 # Example format: plugins=(rails git textmate ruby lighthouse)
 # Add wisely, as too many plugins slow down shell startup.
-plugins=(fzf dnn git gitprompt docker rust golang)
+plugins=(fzf dnn gitprompt)
 
 if [ -f ~/.zsh-work ]; then
     plugins+=(dnn-work)
@@ -81,6 +81,16 @@ fi
 
 if [ -f ~/.zshrc.local ]; then
     source ~/.zshrc.local
+fi
+
+# Set up fpath before Oh My Zsh runs compinit, so that it only has to run once.
+# The golang and rust directories hold the completions for go and rustc; the
+# plugins themselves are not loaded. bin/update-packages.sh generates the
+# completions for cargo and rustup.
+typeset -U fpath
+fpath=($ZSH/plugins/golang $ZSH/plugins/rust $fpath)
+if [[ -d /opt/homebrew/share/zsh/site-functions ]]; then
+    fpath=(/opt/homebrew/share/zsh/site-functions $fpath)
 fi
 
 source $ZSH/oh-my-zsh.sh

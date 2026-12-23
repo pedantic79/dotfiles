@@ -69,10 +69,25 @@ update_appimages() {
     return "$status"
 }
 
+# Oh My Zsh already has this directory in fpath. The cargo file only loads the
+# completions of the active toolchain, so it also follows toolchain switches.
+update_rust_completions() {
+    [ -n "${ZSH:-}" ] && [ -d "$ZSH" ] || return 0
+
+    local dir="$ZSH/cache/completions" cargo rustup
+    cargo=$(rustup completions zsh cargo)
+    rustup=$(rustup completions zsh)
+
+    mkdir -p "$dir"
+    printf '%s\n' "$cargo" >"$dir/_cargo"
+    printf '%s\n' "$rustup" >"$dir/_rustup"
+}
+
 update_rust() {
     if command -v rustup >/dev/null 2>&1; then
         info "Updating Rust toolchains..."
         rustup update
+        update_rust_completions
     fi
 
     if command -v cargo-install-update >/dev/null 2>&1; then
